@@ -1,0 +1,8 @@
+services:
+  - type: web
+    name: roth-digital-bot
+    runtime: node
+    plan: free
+    buildCommand: ""
+    startCommand: node index.mjs
+    healthCheckPath: /
