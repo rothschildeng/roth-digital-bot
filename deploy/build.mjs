@@ -61,7 +61,22 @@ const funcDir = ".vercel/output/functions/api/telegram.func";
 await rm(".vercel", { recursive: true, force: true });
 await mkdir(funcDir, { recursive: true });
 
-await writeFile(`${funcDir}/index.js`, bundle);
+await writeFile(`${funcDir}/bundle.js`, bundle);
+// Tiny entry point: reports the real load error instead of a bare 500.
+await writeFile(
+  `${funcDir}/index.js`,
+  [
+    '"use strict";',
+    "let inner = null;",
+    "let loadError = null;",
+    'try { inner = require("./bundle.js"); } catch (e) { loadError = (e && e.stack) || String(e); }',
+    "module.exports = (req, res) => {",
+    "  if (loadError) return res.status(500).json({ loadError });",
+    "  return inner(req, res);",
+    "};",
+    "",
+  ].join("\n"),
+);
 await writeFile(
   `${funcDir}/.vc-config.json`,
   JSON.stringify(
