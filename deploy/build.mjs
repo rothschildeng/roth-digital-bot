@@ -79,11 +79,7 @@ await writeFile(
 );
 await writeFile(
   `${funcDir}/.vc-config.json`,
-  JSON.stringify(
-    { runtime: "nodejs22.x", handler: "index.js", launcherType: "Nodejs", maxDuration: 30 },
-    null,
-    2,
-  ),
+  JSON.stringify({ runtime: "nodejs22.x", handler: "index.js", launcherType: "Nodejs" }, null, 2),
 );
 await writeFile(".vercel/output/config.json", JSON.stringify({ version: 3 }, null, 2));
 
