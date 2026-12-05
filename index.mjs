@@ -76,6 +76,7 @@ const MAIN_MENU = {
     [{ text: "Game top-ups", callback_data: "cat:games" }, { text: "Streaming", callback_data: "cat:streaming" }],
     [{ text: "AI & subscriptions", callback_data: "cat:premium" }, { text: "Virtual cards (VCC)", callback_data: "cat:vcc" }],
     [{ text: "Card shop (BIN)", callback_data: "cat:cardshop" }, { text: "Electronics", callback_data: "cat:electronics" }],
+    [{ text: "💳 Deposit USDT", callback_data: "deposit" }],
     [{ text: "Contact", callback_data: "contact" }, { text: "Help", callback_data: "help" }],
   ],
 };
@@ -173,13 +174,20 @@ function buyMsg(catKey, brand, idx) {
   return `<b>Order created</b>\n\nProduct: ${name}\nPrice: <b>${price}</b>\n\nPayment — USDT on ${PAYMENT_NETWORK}\n${PAYMENT_LINES}\nAdmin will confirm once payment is received.\nSupport: ${SUPPORT_HANDLE}`;
 }
 
+function depositMsg() {
+  if (!USDT_ADDRESS) {
+    return `<b>Deposit USDT</b>\n\nDeposit address is being updated.\nContact ${SUPPORT_HANDLE} to get the address.`;
+  }
+  return `<b>Deposit USDT</b>\n\nNetwork: <b>${PAYMENT_NETWORK}</b> only\nAddress (tap to copy):\n<code>${USDT_ADDRESS}</code>\n\nSend only USDT on ${PAYMENT_NETWORK}. Coins or networks other than this cannot be recovered.\n\nAfter sending, message ${SUPPORT_HANDLE} with the transaction hash and your Telegram username to get the balance credited.`;
+}
+
 const CONTACT_MSG = `<b>Contact</b>\n\nTelegram: ${SUPPORT_HANDLE}\nProof channel: @ROTH_PROOF\nHours: 24/7\n\nAverage reply time: under 15 minutes.`;
 
 const ABOUT_MSG = `<b>About ROTH DIGITAL</b>\n\nDigital goods store serving 10,000+ customers in 40+ countries.\n\nSecure transactions\nInstant delivery\nVerified sources\nHuman support, 24/7\n\nPremium quality. Zero hassle.`;
 
 const DEALS_MSG = `<b>Top sellers</b>\n\nFree Fire 1060 💎 — <b>3.00 USDT</b>\nNetflix 1M Premium 4K — <b>1.81 USDT</b>\nChatGPT Plus FW — <b>5.00 USDT</b>\nSpotify Premium 3M — <b>6.00 USDT</b>\nSteam Wallet 25 — <b>21.99 USDT</b>\n\nBrowse the store for all products.`;
 
-const HELP_MSG = `<b>How to order</b>\n\n1. Choose a category\n2. Pick a brand\n3. Select a product\n4. Pay in USDT (BEP20)\n5. Admin confirms and delivers\n\n<b>Delivery times</b>\nGift cards — instant\nGame top-ups — 5–15 min\nStreaming — instant\nVCC — 10–30 min\nElectronics — 24–48 h\n\nNeed help? Tap Contact.`;
+const HELP_MSG = `<b>How to order</b>\n\n1. Choose a category\n2. Pick a brand\n3. Select a product\n4. Pay in USDT — tap Deposit for the address\n5. Send the transaction hash to admin\n6. Admin confirms and delivers\n\n<b>Delivery times</b>\nGift cards — instant\nGame top-ups — 5–15 min\nStreaming — instant\nVCC — 10–30 min\nElectronics — 24–48 h\n\nNeed help? Tap Contact.`;
 
 // ═══════════ HANDLER ═══════════
 let offset = 0;
@@ -198,6 +206,8 @@ async function handleUpdate(update) {
       await call("sendMessage", { chat_id: chatId, text: ABOUT_MSG, parse_mode: "HTML", reply_markup: BACK_MENU });
     } else if (text.startsWith("/deals")) {
       await call("sendMessage", { chat_id: chatId, text: DEALS_MSG, parse_mode: "HTML", reply_markup: BACK_MENU });
+    } else if (text.startsWith("/deposit")) {
+      await call("sendMessage", { chat_id: chatId, text: depositMsg(), parse_mode: "HTML", reply_markup: BACK_MENU });
     } else if (/^(hi|hello|hey|yo|namaste|hii+|hlo|hlw)\b/i.test(text.trim())) {
       await call("sendMessage", { chat_id: chatId, text: welcomeMsg(), parse_mode: "HTML", reply_markup: MAIN_MENU });
     } else {
@@ -218,6 +228,7 @@ async function handleUpdate(update) {
 
     if (data === "main_menu") { await edit(welcomeMsg(), MAIN_MENU); return; }
     if (data === "contact") { await edit(CONTACT_MSG, BACK_MENU); return; }
+    if (data === "deposit") { await edit(depositMsg(), BACK_MENU); return; }
     if (data === "help") { await edit(HELP_MSG, BACK_MENU); return; }
 
     if (data.startsWith("cat:")) {
@@ -305,7 +316,7 @@ async function pollLoop() {
   }
 }
 
-export { handleUpdate, CATALOG, toUSDT, catMsg, brandMsg, buyMsg, brandKeyboard, catKeyboard };
+export { handleUpdate, CATALOG, toUSDT, catMsg, brandMsg, buyMsg, depositMsg, brandKeyboard, catKeyboard };
 
 // Serverless hosts (Vercel) import this module to serve a webhook; only a
 // long-running process should poll.
