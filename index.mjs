@@ -1,8 +1,35 @@
 // ROTH DIGITAL Menu Bot v3 - FULL CATALOG + PREMIUM DESIGN
-import { CATALOG, CATEGORY_KEYS } from "./catalog.mjs";
+import { CATALOG } from "./catalog.mjs";
 
-const TOKEN = "8765647499:AAH-pGc1CsL4x3umPhKlfrVeUQd5WqalYDM";
+// Canonical name is TELEGRAM_BOT_TOKEN; `Bottoken` is accepted as a fallback
+// because that is how the secret is stored in the current project settings.
+const TOKEN = process.env.TELEGRAM_BOT_TOKEN || process.env.Bottoken;
+if (!TOKEN) {
+  console.error("FATAL: TELEGRAM_BOT_TOKEN env var is not set.");
+  process.exit(1);
+}
+if (!process.env.TELEGRAM_BOT_TOKEN) {
+  console.warn("Using fallback env var Bottoken; prefer TELEGRAM_BOT_TOKEN.");
+}
 const API = `https://api.telegram.org/bot${TOKEN}`;
+
+// ═══════════ ADMIN + PAYMENT ═══════════
+// Secret is stored as `Usdtbep20` in project settings; canonical aliases also work.
+const ADMIN_USERNAME = (process.env.ADMIN_USERNAME || "nyxarok").replace(/^@/, "");
+const SUPPORT_HANDLE = `@${ADMIN_USERNAME}`;
+const USDT_ADDRESS = (
+  process.env.USDT_BEP20_ADDRESS ||
+  process.env.Usdtbep20 ||
+  process.env.USDT_ADDRESS ||
+  ""
+).trim();
+const PAYMENT_NETWORK = "BEP20 (BSC)";
+if (!USDT_ADDRESS) {
+  console.warn("USDT deposit address not set; order messages will point buyers to support.");
+}
+const PAYMENT_LINES = USDT_ADDRESS
+  ? `Deposit address (tap to copy):\n<code>${USDT_ADDRESS}</code>\n`
+  : `Deposit address: contact ${SUPPORT_HANDLE}\n`;
 
 async function call(method, payload = {}) {
   const res = await fetch(`${API}/${method}`, {
@@ -13,23 +40,47 @@ async function call(method, payload = {}) {
   return res.json();
 }
 
-// ═══════════ DESIGN ═══════════
-const HDR = "✦ ═════════════════════════════ ✦\n";
-const DIV = "━━━━━━━━━━━━━━━━\n";
-const SUB = "──────────────\n";
+// ═══════════ PRICES (all shown in USDT) ═══════════
+// Catalog amounts are stored in their original currency; everything the bot
+// prints is converted to USDT with these fixed reference rates.
+const INR_PER_USDT = 88;
+const GBP_USDT = 1.27;
+const EUR_USDT = 1.08;
+const IDR_PER_USDT = 16200;
+const USDT_DECIMALS = 2;
+
+function toUSDT(price) {
+  if (typeof price === "number") return `${price.toFixed(USDT_DECIMALS)} USDT`;
+  const raw = String(price).trim();
+  const plus = raw.endsWith("+") ? "+" : "";
+  const body = raw.replace(/\+$/, "").replace(/,/g, "").trim();
+  const m = body.match(/^([₹£$€])?\s*([\d.]+)\s*([KM])?\s*([A-Z]{3})?$/);
+  if (!m) return raw;
+  const [, symbol, amountStr, mult, code] = m;
+  let usdt = parseFloat(amountStr);
+  if (!Number.isFinite(usdt)) return raw;
+  if (mult === "K") usdt *= 1000;
+  if (mult === "M") usdt *= 1e6;
+  if (symbol === "₹") usdt /= INR_PER_USDT;
+  else if (symbol === "£") usdt *= GBP_USDT;
+  else if (symbol === "€") usdt *= EUR_USDT;
+  else if (!symbol && code === "IDR") usdt /= IDR_PER_USDT;
+  else if (!symbol && !code) return raw;
+  return `${usdt.toFixed(USDT_DECIMALS)} USDT${plus}`;
+}
 
 // ═══════════ KEYBOARDS ═══════════
 const MAIN_MENU = {
   inline_keyboard: [
-    [{ text: "🇮🇳 Indian Gift Cards", callback_data: "cat:gc_india" }, { text: "🌍 Intl Gift Cards", callback_data: "cat:gc_intl" }],
-    [{ text: "🎮 Game Top-ups", callback_data: "cat:games" }, { text: "📺 Streaming", callback_data: "cat:streaming" }],
-    [{ text: "🤖 Premium Subs & AI", callback_data: "cat:premium" }, { text: "💳 VCC Store", callback_data: "cat:vcc" }],
-    [{ text: "🎨 Card Shop (BIN)", callback_data: "cat:cardshop" }, { text: "📱 Electronics", callback_data: "cat:electronics" }],
-    [{ text: "📞 Contact", callback_data: "contact" }, { text: "❓ Help", callback_data: "help" }],
+    [{ text: "Indian gift cards", callback_data: "cat:gc_india" }, { text: "International cards", callback_data: "cat:gc_intl" }],
+    [{ text: "Game top-ups", callback_data: "cat:games" }, { text: "Streaming", callback_data: "cat:streaming" }],
+    [{ text: "AI & subscriptions", callback_data: "cat:premium" }, { text: "Virtual cards (VCC)", callback_data: "cat:vcc" }],
+    [{ text: "Card shop (BIN)", callback_data: "cat:cardshop" }, { text: "Electronics", callback_data: "cat:electronics" }],
+    [{ text: "Contact", callback_data: "contact" }, { text: "Help", callback_data: "help" }],
   ],
 };
 
-const BACK_MENU = { inline_keyboard: [[{ text: "🏠 Main Menu", callback_data: "main_menu" }]] };
+const BACK_MENU = { inline_keyboard: [[{ text: "Main menu", callback_data: "main_menu" }]] };
 
 function brandKeyboard(catKey, brand) {
   const rows = [];
@@ -38,19 +89,19 @@ function brandKeyboard(catKey, brand) {
   const prefix = catKey === "cardshop" ? "cs" : catKey === "electronics" ? "el" : "pd";
   if (catKey === "cardshop") {
     const b = items;
-    if (b.monthly) rows.push([{ text: `🗓️ Monthly — $${b.monthly}`, callback_data: `buy:${prefix}:${brand}:monthly` }]);
-    if (b.yearly) rows.push([{ text: `📅 Yearly — $${b.yearly}`, callback_data: `buy:${prefix}:${brand}:yearly` }]);
-    if (b.lifetime) rows.push([{ text: `♾️ Lifetime — $${b.lifetime}`, callback_data: `buy:${prefix}:${brand}:lifetime` }]);
+    if (b.monthly) rows.push([{ text: `Monthly · ${toUSDT(b.monthly)}`, callback_data: `buy:${prefix}:${brand}:monthly` }]);
+    if (b.yearly) rows.push([{ text: `Yearly · ${toUSDT(b.yearly)}`, callback_data: `buy:${prefix}:${brand}:yearly` }]);
+    if (b.lifetime) rows.push([{ text: `Lifetime · ${toUSDT(b.lifetime)}`, callback_data: `buy:${prefix}:${brand}:lifetime` }]);
   } else if (catKey === "electronics") {
-    items.forEach((p, i) => rows.push([{ text: `${p.label} — ${p.pay}`, callback_data: `buy:${prefix}:${brand}:${i}` }]));
+    items.forEach((p, i) => rows.push([{ text: `${p.label} — ${toUSDT(p.pay)}`, callback_data: `buy:${prefix}:${brand}:${i}` }]));
   } else {
     items.forEach((p, i) => {
-      const text = p.get ? `${p.get} → ${p.pay}` : `${p.label} — ${p.pay}`;
+      const text = p.get ? `${toUSDT(p.get)} → ${toUSDT(p.pay)}` : `${p.label} — ${toUSDT(p.pay)}`;
       rows.push([{ text: text, callback_data: `buy:${prefix}:${brand}:${i}` }]);
     });
   }
-  rows.push([{ text: "🔙 Back", callback_data: `back:${catKey}` }]);
-  rows.push([{ text: "🏠 Main Menu", callback_data: "main_menu" }]);
+  rows.push([{ text: "Back", callback_data: `back:${catKey}` }]);
+  rows.push([{ text: "Main menu", callback_data: "main_menu" }]);
   return { inline_keyboard: rows };
 }
 
@@ -60,73 +111,50 @@ function catKeyboard(catKey) {
     const count = Array.isArray(items) ? items.length : 1;
     rows.push([{ text: `${brand} (${count})`, callback_data: `brand:${catKey}:${brand}` }]);
   }
-  rows.push([{ text: "🏠 Main Menu", callback_data: "main_menu" }]);
+  rows.push([{ text: "Main menu", callback_data: "main_menu" }]);
   return { inline_keyboard: rows };
 }
 
 // ═══════════ MESSAGES ═══════════
 function welcomeMsg() {
-  return `<b>✦ ═══════════════════════ ✦</b>
-<b>       🏦  ROTH DIGITAL</b>
-<b>✦ ═══════════════════════ ✦</b>
+  return `<b>ROTH DIGITAL</b>
+Digital goods, delivered fast.
 
-<b>India's Premium Digital Store — Fast, Trusted, 24×7</b>
+Gift cards · Game top-ups · Streaming · AI subscriptions · VCC · Electronics
 
-<i>🎯 Gift Cards • Game Top-Ups • Streaming • VCC • AI Subs • Electronics</i>
+All prices in USDT.
+Choose a category to continue.
 
-<b>✦ ═══════════════════════ ✦</b>
-<b>         📂  CATEGORIES</b>
-
-🛍️  <b>Indian Gift Cards</b>
-🇺🇸  <b>International Gift Cards</b>
-🎮  <b>Game Top-Ups</b>
-🎬  <b>Streaming & OTT</b>
-🤖  <b>Premium AI & Subs</b>
-💳  <b>Virtual Cards (VCC)</b>
-📱  <b>Electronics & Gadgets</b>
-
-<b>✦ ═══════════════════════ ✦</b>
-<b>       ⚡ WHY ROTH DIGITAL?</b>
-
-✅  Instant Delivery
-✅  Best Market Prices
-✅  Secure Payment Options
-✅  Real Support — No Bots, Humans
-✅  10,000+ Happy Customers
-
-<b>✦ ═══════════════════════ ✦</b>
-
-👇  <b>Apni category select karo aur shuru karo!</b>
-
-<i>Koi sawaal? Type /help anytime.</i>`;
+Support: ${SUPPORT_HANDLE}`;
 }
 
 function catMsg(catKey) {
   const c = CATALOG[catKey];
-  let body = `${HDR}     ${c.title}\n${HDR}\n\n<b>🏷️ Choose a brand:</b>\n\n`;
   let n = 0;
-  for (const [brand, items] of Object.entries(c.brands)) {
-    n += Array.isArray(items) ? items.length : 1;
-    body += `${brand}\n`;
-  }
-  body += `\n${SUB}<i>Total: ${n} products · All prices in original rates</i>\n<i>📲 Tap a brand to see options</i>`;
-  return body;
+  for (const items of Object.values(c.brands)) n += Array.isArray(items) ? items.length : 1;
+  return `<b>${c.title}</b>\n\n${n} products · All prices in USDT\nSelect a brand below.`;
 }
 
 function brandMsg(catKey, brand) {
   const c = CATALOG[catKey];
   const items = c.brands[brand];
-  let body = `${HDR}     ${c.emoji} ${brand}\n${HDR}\n\n`;
+  // brand names already carry their own emoji; adding the category emoji doubled it
+  let body = `<b>${brand}</b>\n\n`;
   if (catKey === "cardshop") {
     const b = items;
-    body += `🗓️ <b>Monthly:</b> $${b.monthly ?? "—"}\n📅 <b>Yearly:</b> $${b.yearly ?? "—"}\n♾️ <b>Lifetime:</b> $${b.lifetime ?? "—"}\n`;
+    const plans = [
+      ["Monthly", b.monthly],
+      ["Yearly", b.yearly],
+      ["Lifetime", b.lifetime],
+    ].filter(([, v]) => v != null);
+    for (const [label, v] of plans) body += `${label}: <b>${toUSDT(v)}</b>\n`;
   } else {
-    items.forEach((p, i) => {
-      if (p.get) body += `▸ ${p.get} → <b>${p.pay}</b>\n`;
-      else body += `▸ ${p.label} → <b>${p.pay}</b>\n`;
+    items.forEach((p) => {
+      if (p.get) body += `${toUSDT(p.get)} → <b>${toUSDT(p.pay)}</b>\n`;
+      else body += `${p.label} → <b>${toUSDT(p.pay)}</b>\n`;
     });
   }
-  body += `\n${SUB}<i>Tap a button below to buy 👇</i>`;
+  body += `\nSelect an item to order.`;
   return body;
 }
 
@@ -136,26 +164,25 @@ function buyMsg(catKey, brand, idx) {
   let name, price;
   if (catKey === "cardshop") {
     name = `${brand} (${idx})`;
-    price = `$${items[idx]}`;
+    price = toUSDT(items[idx]);
   } else {
     const p = items[idx];
-    name = p.get ? `${brand} — ${p.get}` : `${brand} — ${p.label}`;
-    price = p.pay;
+    name = p.get ? `${brand} — ${toUSDT(p.get)}` : `${brand} — ${p.label}`;
+    price = toUSDT(p.pay);
   }
-  return `✦ ═════════════════════════════ ✦\n       ✅ <b>ORDER PLACED</b>\n✦ ═════════════════════════════ ✦\n\n🧾 <b>Product:</b> ${name}\n▸ 💵 Price: <b>${price}</b>\n──────────────\n💳 Payment: <b>USDT (TRC20) / UPI</b>\n${DIV}⏳ <i>Order pending approval.\nAdmin will confirm shortly.</i>\n\n<i>📞 Support: @ROTH_SUPPORT</i>`;
+  return `<b>Order created</b>\n\nProduct: ${name}\nPrice: <b>${price}</b>\n\nPayment — USDT on ${PAYMENT_NETWORK}\n${PAYMENT_LINES}\nAdmin will confirm once payment is received.\nSupport: ${SUPPORT_HANDLE}`;
 }
 
-const CONTACT_MSG = `${HDR}         📞 <b>CONTACT US</b>\n${HDR}\n\n💬 <b>Telegram:</b> @ROTH_SUPPORT\n📢 <b>Proof Channel:</b> @ROTH_PROOF\n⏰ <b>Hours:</b> 24/7\n\n${SUB}<i>⏱️ Avg. response: under 15 minutes</i>`;
+const CONTACT_MSG = `<b>Contact</b>\n\nTelegram: ${SUPPORT_HANDLE}\nProof channel: @ROTH_PROOF\nHours: 24/7\n\nAverage reply time: under 15 minutes.`;
 
-const ABOUT_MSG = `${HDR}          👑 <b>ABOUT US</b>\n${HDR}\n\n<b>ROTH DIGITAL</b> is a premium digital goods store serving <b>10,000+</b> customers in <b>40+ countries</b>. 🌍\n\n${SUB}⭐ <b>Why choose us?</b>\n🔐 100% secure transactions\n⚡ Automated instant delivery\n🛡️ Verified official sources\n🎧 24/7 human support\n🏆 4.9/5 average rating\n\n${SUB}<i>"Premium quality. Zero hassle."</i>\n<i>— The ROTH DIGITAL Team</i>`;
+const ABOUT_MSG = `<b>About ROTH DIGITAL</b>\n\nDigital goods store serving 10,000+ customers in 40+ countries.\n\nSecure transactions\nInstant delivery\nVerified sources\nHuman support, 24/7\n\nPremium quality. Zero hassle.`;
 
-const DEALS_MSG = `${HDR}         🔥 <b>HOT DEALS</b>\n${HDR}\n\n⚡ <b>Top selling right now:</b>\n\n🎮 Free Fire 1060 💎 — <b>\$3.00</b>\n🎬 Netflix 1M Premium 4K — <b>₹159</b>\n🤖 ChatGPT Plus FW — <b>\$5.00</b>\n🎵 Spotify Premium 3M — <b>\$6</b>\n🎁 Steam Wallet \$25 — <b>\$21.99</b>\n\n${SUB}<i>🔥 Limited stock — order fast!</i>\n<i>👇 Browse store to see all products</i>`;
+const DEALS_MSG = `<b>Top sellers</b>\n\nFree Fire 1060 💎 — <b>3.00 USDT</b>\nNetflix 1M Premium 4K — <b>1.81 USDT</b>\nChatGPT Plus FW — <b>5.00 USDT</b>\nSpotify Premium 3M — <b>6.00 USDT</b>\nSteam Wallet 25 — <b>21.99 USDT</b>\n\nBrowse the store for all products.`;
 
-const HELP_MSG = `${HDR}         ❓ <b>HELP CENTER</b>\n${HDR}\n\n<b>📖 How to order:</b>\n1️⃣ Tap a category\n2️⃣ Pick a brand\n3️⃣ Choose product\n4️⃣ Tap Buy → admin confirms\n5️⃣ Receive delivery ✅\n\n${SUB}<b>⚡ Delivery:</b>\n🎁 Gift Cards — instant\n🎮 Top-ups — 5–15 min\n📺 Streaming — instant\n💳 VCC — 10–30 min\n📱 Electronics — 24–48 h\n\n${SUB}<i>💬 Stuck? Tap 📞 Contact.</i>`;
+const HELP_MSG = `<b>How to order</b>\n\n1. Choose a category\n2. Pick a brand\n3. Select a product\n4. Pay in USDT (BEP20)\n5. Admin confirms and delivers\n\n<b>Delivery times</b>\nGift cards — instant\nGame top-ups — 5–15 min\nStreaming — instant\nVCC — 10–30 min\nElectronics — 24–48 h\n\nNeed help? Tap Contact.`;
 
 // ═══════════ HANDLER ═══════════
 let offset = 0;
-const lastBrand = {};
 
 async function handleUpdate(update) {
   if (update.message) {
@@ -172,9 +199,9 @@ async function handleUpdate(update) {
     } else if (text.startsWith("/deals")) {
       await call("sendMessage", { chat_id: chatId, text: DEALS_MSG, parse_mode: "HTML", reply_markup: BACK_MENU });
     } else if (/^(hi|hello|hey|yo|namaste|hii+|hlo|hlw)\b/i.test(text.trim())) {
-      await call("sendMessage", { chat_id: chatId, text: "👋 <b>Namaste!</b> Welcome to ROTH DIGITAL — India's premium digital store!\n\n👇 <i>Tap a button to explore:</i>", parse_mode: "HTML", reply_markup: MAIN_MENU });
+      await call("sendMessage", { chat_id: chatId, text: welcomeMsg(), parse_mode: "HTML", reply_markup: MAIN_MENU });
     } else {
-      await call("sendMessage", { chat_id: chatId, text: "❓ <b>Unknown command.</b> Use /menu.", parse_mode: "HTML", reply_markup: BACK_MENU });
+      await call("sendMessage", { chat_id: chatId, text: "Unknown command. Use /menu.", parse_mode: "HTML", reply_markup: BACK_MENU });
     }
     return;
   }
@@ -187,10 +214,6 @@ async function handleUpdate(update) {
     const edit = async (text, kb) => {
       await call("editMessageText", { chat_id: chatId, message_id: msgId, text, parse_mode: "HTML", reply_markup: kb });
     };
-    const send = async (text, kb) => {
-      await call("sendMessage", { chat_id: chatId, text, parse_mode: "HTML", reply_markup: kb });
-    };
-
     try { await call("answerCallbackQuery", { callback_query_id: q.id }); } catch {}
 
     if (data === "main_menu") { await edit(welcomeMsg(), MAIN_MENU); return; }
@@ -214,7 +237,6 @@ async function handleUpdate(update) {
       const catKey = parts[1];
       const brand = parts.slice(2).join(":");
       if (CATALOG[catKey] && CATALOG[catKey].brands[brand]) {
-        lastBrand[chatId] = { catKey, brand };
         await edit(brandMsg(catKey, brand), brandKeyboard(catKey, brand));
       }
       return;
@@ -225,36 +247,71 @@ async function handleUpdate(update) {
       const catKey = parts[1];
       const brand = parts.slice(2, -1).join(":");
       const idx = parts[parts.length - 1];
-      if (CATALOG[catKey] && CATALOG[catKey].brands[brand]) {
-        const num = catKey === "cardshop" ? idx : parseInt(idx, 10);
+      const entry = CATALOG[catKey]?.brands?.[brand];
+      if (entry) {
+        const num = catKey === "cardshop" ? idx : Number.parseInt(idx, 10);
+        const item = catKey === "cardshop" ? entry[idx] : Array.isArray(entry) ? entry[num] : undefined;
+        if (item === undefined || item === null) {
+          await edit("This option is no longer available.\nOpen the menu again.", BACK_MENU);
+          return;
+        }
         await edit(buyMsg(catKey, brand, num), { inline_keyboard: [[{ text: "🏠 Main Menu", callback_data: "main_menu" }]] });
       }
       return;
     }
 
-    await edit("🚀 <b>Coming soon!</b>", BACK_MENU);
+    await edit("Not available yet.", BACK_MENU);
   }
 }
 
 // ═══════════ SEQUENTIAL POLLING ═══════════
+// Telegram keeps updates for 24h. Starting at offset 0 replays every one of them
+// after a restart (duplicate replies), so drain the backlog before serving.
+async function skipBacklog() {
+  try {
+    for (let i = 0; i < 50; i++) {
+      const res = await call("getUpdates", { offset, timeout: 0, limit: 100 });
+      if (!res.ok || !res.result.length) return;
+      offset = res.result[res.result.length - 1].update_id + 1;
+    }
+  } catch (e) {
+    console.error("Backlog skip error:", e.message);
+  }
+}
+
 async function pollLoop() {
+  await skipBacklog();
+  let errors = 0;
   while (true) {
     try {
       const res = await call("getUpdates", { offset, timeout: 25 });
       if (res.ok) {
+        errors = 0;
         for (const u of res.result) {
           offset = u.update_id + 1;
           try { await handleUpdate(u); } catch (e) { console.error("Handler error:", e.message); }
         }
       } else {
+        errors++;
         console.error("getUpdates error:", JSON.stringify(res));
       }
     } catch (e) {
+      errors++;
       console.error("Poll error:", e.message);
     }
-    await new Promise(r => setTimeout(r, 300));
+    // back off on repeated failures (409s, network) instead of hammering the API
+    const delay = errors === 0 ? 300 : Math.min(30000, 1000 * 2 ** Math.min(errors, 5));
+    await new Promise(r => setTimeout(r, delay));
   }
 }
 
-console.log("🤖 ROTH DIGITAL FULL CATALOG bot started!");
-pollLoop().catch(e => { console.error("FATAL:", e); process.exit(1); });
+export { handleUpdate, CATALOG, toUSDT, catMsg, brandMsg, buyMsg, brandKeyboard, catKeyboard };
+
+// Serverless hosts (Vercel) import this module to serve a webhook; only a
+// long-running process should poll.
+if (process.env.BOT_MODE === "webhook") {
+  console.log("🤖 ROTH DIGITAL bot loaded (webhook mode)");
+} else {
+  console.log("🤖 ROTH DIGITAL FULL CATALOG bot started!");
+  pollLoop().catch(e => { console.error("FATAL:", e); process.exit(1); });
+}

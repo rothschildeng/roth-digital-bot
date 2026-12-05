@@ -1,8 +1,14 @@
 services:
-  - type: web
+  - type: worker
     name: roth-digital-bot
     runtime: node
     plan: free
     buildCommand: ""
     startCommand: node index.mjs
-    healthCheckPath: /
+    envVars:
+      - key: TELEGRAM_BOT_TOKEN
+        sync: false
+      - key: Usdtbep20
+        sync: false
+      - key: ADMIN_USERNAME
+        sync: false
