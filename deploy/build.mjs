@@ -65,6 +65,28 @@ await writeFile(
     2,
   ),
 );
+// Diagnostic probes (harmless; safe to keep): a CommonJS function and an ESM
+// function that use only the launcher helpers.
+const pingCjs = ".vercel/output/functions/api/ping.func";
+await mkdir(pingCjs, { recursive: true });
+await writeFile(`${pingCjs}/index.js`, 'module.exports = (req, res) => res.end("pong-cjs");\n');
+await writeFile(
+  `${pingCjs}/.vc-config.json`,
+  JSON.stringify({ runtime: "nodejs22.x", handler: "index.js", launcherType: "Nodejs" }, null, 2),
+);
+
+const pingEsm = ".vercel/output/functions/api/ping-esm.func";
+await mkdir(pingEsm, { recursive: true });
+await writeFile(
+  `${pingEsm}/index.js`,
+  'export default function handler(req, res) { res.status(200).json({ pong: "esm" }); }\n',
+);
+await writeFile(`${pingEsm}/package.json`, JSON.stringify({ type: "module" }));
+await writeFile(
+  `${pingEsm}/.vc-config.json`,
+  JSON.stringify({ runtime: "nodejs22.x", handler: "index.js", launcherType: "Nodejs" }, null, 2),
+);
+
 await writeFile(".vercel/output/config.json", JSON.stringify({ version: 3 }, null, 2));
 
 console.log(`built single-file function (${bundle.length} bytes, deposit option included)`);
