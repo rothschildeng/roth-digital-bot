@@ -1,5 +1,7 @@
 import { mkdir, writeFile, rm } from "node:fs/promises";
 
+// Builds the Vercel prebuilt (Build Output API v3) Telegram webhook function.
+// Run through a small bootstrap in the deployment: see README of the deploy flow.
 const REPO = "rothschildeng/roth-digital-bot";
 const REF = process.env.BOT_REF || "00ee752";
 const RAW = `https://raw.githubusercontent.com/${REPO}/${REF}`;
@@ -10,32 +12,14 @@ async function grab(path) {
   return res.text();
 }
 
-async function emit(name, files) {
-  const dir = `.vercel/output/functions/api/${name}.func`;
-  await mkdir(dir, { recursive: true });
-  for (const [file, content] of Object.entries(files)) await writeFile(`${dir}/${file}`, content);
-  await writeFile(
-    `${dir}/.vc-config.json`,
-    JSON.stringify(
-      {
-        runtime: "nodejs22.x",
-        handler: "index.js",
-        launcherType: "Nodejs",
-        // Adds req.body / res.status / res.json for prebuilt node functions.
-        shouldAddHelpers: true,
-      },
-      null,
-      2,
-    ),
-  );
-}
-
 const [catalog, bot, handler] = await Promise.all([
   grab("catalog.mjs"),
   grab("index.mjs"),
   grab("api/telegram.mjs"),
 ]);
 
+// Flatten the three ESM modules into one CommonJS file: prebuilt node
+// functions load reliably as CommonJS.
 const catalogBody = catalog.replace(/^export const /gm, "const ").replace(/^export \{[^}]*\};\s*$/m, "");
 
 const botBody = bot
@@ -51,6 +35,9 @@ const handlerBody = handler
 
 if (!catalogBody.includes("const CATALOG = {")) throw new Error("catalog flatten failed");
 if (!botBody.includes("async function handleUpdate")) throw new Error("bot flatten failed");
+if (botBody.includes("from \"./catalog.mjs\"") || botBody.includes("pollLoop().catch")) {
+  throw new Error("bot flatten left imports or poll loop in place");
+}
 if (!handlerBody.includes("async function handler(req, res)")) throw new Error("handler flatten failed");
 
 const bundle = [
@@ -70,35 +57,25 @@ const bundle = [
 
 if (/^\s*(import|export)\s/m.test(bundle)) throw new Error("bundle still contains ESM syntax");
 
+const funcDir = ".vercel/output/functions/api/telegram.func";
 await rm(".vercel", { recursive: true, force: true });
+await mkdir(funcDir, { recursive: true });
 
-// 1. control: tiny single-file CommonJS
-await emit("ping", { "index.js": 'module.exports = (req, res) => res.end("pong-cjs");\n' });
-
-// 2. control: two CommonJS files (does the bundler keep the required file?)
-await emit("multi", {
-  "dep.js": 'module.exports = { value: "dep-loaded" };\n',
-  "index.js": 'const dep = require("./dep.js");\nmodule.exports = (req, res) => res.end("multi:" + dep.value);\n',
-});
-
-// 3. the real bundle as a single file (content test)
-await emit("big", { "index.js": bundle });
-
-// 4. the real bundle behind a small wrapper (production entry point)
-await emit("telegram", {
-  "bundle.js": bundle,
-  "index.js": [
-    '"use strict";',
-    "let inner = null;",
-    "let loadError = null;",
-    'try { inner = require("./bundle.js"); } catch (e) { loadError = (e && e.stack) || String(e); }',
-    "module.exports = (req, res) => {",
-    "  if (loadError) return res.status(500).json({ loadError });",
-    "  return inner(req, res);",
-    "};",
-    "",
-  ].join("\n"),
-});
-
+await writeFile(`${funcDir}/index.js`, bundle);
+await writeFile(
+  `${funcDir}/.vc-config.json`,
+  JSON.stringify(
+    {
+      runtime: "nodejs22.x",
+      handler: "index.js",
+      launcherType: "Nodejs",
+      // Required for prebuilt node functions: adds req.body, res.status, res.json.
+      shouldAddHelpers: true,
+    },
+    null,
+    2,
+  ),
+);
 await writeFile(".vercel/output/config.json", JSON.stringify({ version: 3 }, null, 2));
-console.log(`built functions: ping, multi, big, telegram (${bundle.length} bytes, deposit option included)`);
+
+console.log(`built ${bundle.length} byte webhook function (/api/telegram)`);
