@@ -16,7 +16,17 @@ async function emit(name, files) {
   for (const [file, content] of Object.entries(files)) await writeFile(`${dir}/${file}`, content);
   await writeFile(
     `${dir}/.vc-config.json`,
-    JSON.stringify({ runtime: "nodejs22.x", handler: "index.js", launcherType: "Nodejs" }, null, 2),
+    JSON.stringify(
+      {
+        runtime: "nodejs22.x",
+        handler: "index.js",
+        launcherType: "Nodejs",
+        // Adds req.body / res.status / res.json for prebuilt node functions.
+        shouldAddHelpers: true,
+      },
+      null,
+      2,
+    ),
   );
 }
 
