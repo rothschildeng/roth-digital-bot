@@ -1,14 +1,15 @@
 {
   "name": "roth-digital-bot",
-  "version": "1.0.0",
+  "version": "4.0.0",
+  "private": true,
   "type": "module",
+  "description": "ROTH DIGITAL Telegram store bot",
   "scripts": {
-    "start": "node index.mjs"
+    "start": "node index.mjs",
+    "dev": "node index.mjs",
+    "check": "node --check index.mjs && node --check api/telegram.mjs && node --check lib/handler.mjs && node --check lib/orders.mjs && node --check lib/keyboards.mjs && node --check lib/texts.mjs && node --check lib/catalog-utils.mjs && node --check lib/pricing.mjs && node --check lib/store.mjs && node --check lib/telegram.mjs && node --check lib/config.mjs"
   },
   "engines": {
-    "node": ">=18"
-  },
-  "dependencies": {
-    "@vercel/kms": "^0.3.14"
+    "node": ">=20"
   }
 }
