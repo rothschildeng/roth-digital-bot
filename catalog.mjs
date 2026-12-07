@@ -549,6 +549,9 @@ export const CATALOG = {
       "▶️ YouTube": [
         { label: "12M Redeem Link — Full warranty", pay: "$10.45" },
       ],
+      "📡 Amazon Prime UK": [
+        { label: "1 Slot · 1 Month — 30D warranty", pay: "$25" },
+      ],
     },
   },
   // 💳 VCC Store

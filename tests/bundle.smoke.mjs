@@ -50,10 +50,10 @@ function fakeRes() {
 
 const health = fakeRes();
 await webhook({ method: "GET", headers: {} }, health);
-if (health.code !== 200 || health.body.version !== "4.4.2") {
+if (health.code !== 200 || health.body.version !== "4.4.3") {
   throw new Error(`health: ${JSON.stringify(health.body)}`);
 }
-if (health.body.products !== 434) throw new Error("catalog size changed");
+if (health.body.products !== 435) throw new Error("catalog size changed");
 
 const storeSecret = createHash("sha256")
   .update("roth-digital-webhook:111111:STORE_TOKEN")
