@@ -4,3 +4,5 @@ bot.pid
 .env
 .env.*
 .vercel
+deploy/bundle.mjs
+.deploy/
