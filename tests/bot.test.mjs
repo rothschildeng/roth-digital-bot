@@ -87,9 +87,9 @@ const checks = [];
 const check = (name, fn) => checks.push({ name, fn });
 
 // ── 1. catalog is untouched ────────────────────────────────────────────
-check("catalog unchanged (409 products)", () => {
+check("catalog unchanged (414 products)", () => {
   const stats = utils.catalogStats();
-  if (stats.products !== 409) throw new Error(`products=${stats.products}`);
+  if (stats.products !== 414) throw new Error(`products=${stats.products}`);
   if (stats.categories !== Object.keys(CATALOG).length) throw new Error("category mismatch");
 });
 
@@ -98,7 +98,7 @@ check("health probe reports v4.2.0", async () => {
   const res = fakeRes();
   await webhook({ method: "GET", headers: {} }, res);
   if (res.code !== 200 || res.body.version !== VERSION) throw new Error(JSON.stringify(res.body));
-  if (res.body.version !== "4.2.0") throw new Error("version not bumped");
+  if (res.body.version !== "4.3.0") throw new Error("version not bumped");
   if (!res.body.controlBotConfigured) throw new Error("control bot missing");
 });
 

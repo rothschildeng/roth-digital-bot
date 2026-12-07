@@ -521,7 +521,7 @@ export const CATALOG = {
         { label: "1 Year — Full warranty", pay: "$120.00" },
       ],
       "🎬 Kiro": [
-        { label: "Power 200 USDT · 10k Credits — Login warranty", pay: "$4.10" },
+        { label: "Power 200 USDT · 10k Credits — Login warranty", pay: "$6.90" },
       ],
     },
   },
@@ -658,6 +658,22 @@ export const CATALOG = {
       ],
     },
   },
+  // 🛠️ Tools & Access
+  tools: {
+    title: "🛠️ Tools & Access",
+    emoji: "🛠️",
+    brands: {
+      "🔐 OTP Bypasser": [
+        { label: "1 Hour Access", pay: "$27" },
+        { label: "1 Day Access", pay: "$35" },
+        { label: "3 Days Access", pay: "$40" },
+        { label: "Permanent Access", pay: "$65" },
+      ],
+      "💳 CC Shop Bypass Tool": [
+        { label: "CC Shop Bypass Tool", pay: "$25" },
+      ],
+    },
+  },
 };
 
-export const CATEGORY_KEYS = ["gc_india", "gc_intl", "games", "streaming", "premium", "vcc", "cardshop", "electronics"];
+export const CATEGORY_KEYS = ["gc_india", "gc_intl", "games", "streaming", "premium", "vcc", "cardshop", "electronics", "tools"];
