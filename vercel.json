@@ -3,9 +3,6 @@
   "functions": {
     "api/telegram.mjs": {
       "maxDuration": 30
-    },
-    "api/admin.mjs": {
-      "maxDuration": 30
     }
   }
 }
