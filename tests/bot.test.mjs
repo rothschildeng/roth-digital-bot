@@ -98,7 +98,7 @@ check("health probe reports v4.2.0", async () => {
   const res = fakeRes();
   await webhook({ method: "GET", headers: {} }, res);
   if (res.code !== 200 || res.body.version !== VERSION) throw new Error(JSON.stringify(res.body));
-  if (res.body.version !== "4.4.0") throw new Error("version not bumped");
+  if (res.body.version !== "4.4.1") throw new Error("version not bumped");
   if (!res.body.controlBotConfigured) throw new Error("control bot missing");
 });
 
