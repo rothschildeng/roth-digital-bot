@@ -522,6 +522,7 @@ export const CATALOG = {
       ],
       "🎬 Kiro": [
         { label: "Power 200 USDT · 10k Credits — Login warranty", pay: "$6.90" },
+        { label: "Unlimited Creation", pay: "$45" },
       ],
     },
   },
@@ -667,7 +668,7 @@ export const CATALOG = {
         { label: "1 Hour Access", pay: "$27" },
         { label: "1 Day Access", pay: "$35" },
         { label: "3 Days Access", pay: "$40" },
-        { label: "Permanent Access", pay: "$65" },
+        { label: "Permanent Access", pay: "$200" },
       ],
       "💳 CC Shop Bypass Tool": [
         { label: "CC Shop Bypass Tool", pay: "$25" },
