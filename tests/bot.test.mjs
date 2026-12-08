@@ -106,7 +106,7 @@ check("health probe reports the current version", async () => {
   const res = fakeRes();
   await webhook({ method: "GET", headers: {} }, res);
   if (res.code !== 200 || res.body.version !== VERSION) throw new Error(JSON.stringify(res.body));
-  if (res.body.version !== "4.5.0") throw new Error("version not bumped");
+  if (res.body.version !== "4.6.0") throw new Error("version not bumped");
   if (!res.body.controlBotConfigured) throw new Error("control bot missing");
 });
 
@@ -418,6 +418,42 @@ check("Telegram Premium offers link or username delivery", async () => {
   await handler.handleUpdate(msg(BUYER, "@buyerhandle"));
   if (!includes(lastText(), "@buyerhandle")) throw new Error(lastText());
   if (!includes(lastText("admin"), "@buyerhandle")) throw new Error("admin not told");
+});
+
+// ── 26. game top-ups: game ID first, then payment ──────────────────────
+check("game top-ups ask for a game ID first and remember it", async () => {
+  const [row] = utils.searchProducts("free fire 1060", 1);
+  if (!row) throw new Error("no game pack");
+  await wallet.credit(BUYER, 20000);
+  const before = (await orders.userOrders(BUYER, 5)).length;
+
+  await handler.handleUpdate(cb(BUYER, `o:${row.ci}:${row.bi}:${row.ref}`));
+  const prompt = lastCall("store", "sendMessage")?.payload || {};
+  if (!prompt.reply_markup?.force_reply) throw new Error("no game id prompt");
+  if (!includes(prompt.text, "Game ID")) throw new Error(prompt.text);
+  if ((await orders.userOrders(BUYER, 5)).length !== before) {
+    throw new Error("order created before the game id");
+  }
+
+  await handler.handleUpdate(msg(BUYER, "FF-987654321"));
+  const first = (await orders.userOrders(BUYER, 5))[0];
+  if (first.gameId !== "FF-987654321") throw new Error(`gameId=${first.gameId}`);
+  if (!includes(lastCall("admin", "sendMessage")?.payload?.text || "", "FF-987654321")) {
+    throw new Error("admin alert missing the game id");
+  }
+
+  await handler.handleUpdate(cb(BUYER, `o:${row.ci}:${row.bi}:${row.ref}`));
+  const savedCard = lastCall("store", "sendMessage");
+  if (!includes(savedCard?.payload?.text || "", "FF-987654321")) {
+    throw new Error("saved game id not offered");
+  }
+  const kb = JSON.stringify(savedCard?.payload?.reply_markup || {});
+  if (!includes(kb, "gok")) throw new Error(kb);
+
+  await handler.handleUpdate(cb(BUYER, "gok"));
+  const second = (await orders.userOrders(BUYER, 5))[0];
+  if (second.gameId !== "FF-987654321") throw new Error("saved id not used");
+  if (second.id === first.id) throw new Error("no new order");
 });
 
 let failed = 0;
