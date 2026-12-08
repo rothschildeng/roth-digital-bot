@@ -50,7 +50,7 @@ function fakeRes() {
 
 const health = fakeRes();
 await webhook({ method: "GET", headers: {} }, health);
-if (health.code !== 200 || health.body.version !== "4.6.0") {
+if (health.code !== 200 || health.body.version !== "4.6.1") {
   throw new Error(`health: ${JSON.stringify(health.body)}`);
 }
 if (health.body.products !== 439) throw new Error("catalog size changed");

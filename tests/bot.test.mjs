@@ -106,7 +106,7 @@ check("health probe reports the current version", async () => {
   const res = fakeRes();
   await webhook({ method: "GET", headers: {} }, res);
   if (res.code !== 200 || res.body.version !== VERSION) throw new Error(JSON.stringify(res.body));
-  if (res.body.version !== "4.6.0") throw new Error("version not bumped");
+  if (res.body.version !== "4.6.1") throw new Error("version not bumped");
   if (!res.body.controlBotConfigured) throw new Error("control bot missing");
 });
 
@@ -215,7 +215,8 @@ check("deposit proof is credited by the control bot", async () => {
   if (!depId) throw new Error(depKb);
 
   await adminHandler.handleAdminUpdate(cb(ADMIN, `dep:ok:${depId}`));
-  if ((await wallet.balance(BUYER)) !== 3000) throw new Error(`balance=${await wallet.balance(BUYER)}`);
+  // $30 deposit + $4 bonus = $34 credited, exactly what the screen promised.
+  if ((await wallet.balance(BUYER)) !== 3400) throw new Error(`balance=${await wallet.balance(BUYER)}`);
   const credit = [...calls]
     .reverse()
     .find((c) => c.bot === "store" && c.payload?.chat_id === BUYER && includes(c.payload?.text || "", "Wallet credited"));
@@ -281,15 +282,32 @@ check("I've paid on an unpaid order reports to the control bot", async () => {
 });
 
 // ── 17. reject + duplicate guard ───────────────────────────────────────
-check("admin rejects, duplicate click is blocked", async () => {
+check("admin rejects a wallet order, the money is refunded once", async () => {
   await handler.handleUpdate(cb(BUYER, "o:0:0:2"));
   const target = (await orders.userOrders(BUYER, 5))[0];
+  const beforeCents = await wallet.balance(BUYER);
   await adminHandler.handleAdminUpdate(cb(ADMIN, `adm:no:${target.id}:${BUYER}`));
   if ((await orders.get(target.id)).status !== "rejected") throw new Error("not rejected");
-  const before = calls.length;
+
+  const priceCents = Math.round(Number(target.amount) * 100);
+  if ((await wallet.balance(BUYER)) !== beforeCents + priceCents) {
+    throw new Error(`refund missing: ${await wallet.balance(BUYER)} vs ${beforeCents + priceCents}`);
+  }
+  const note = [...calls]
+    .reverse()
+    .find(
+      (c) =>
+        c.bot === "store" &&
+        String(c.payload?.chat_id) === String(BUYER) &&
+        includes(c.payload?.text || "", "refunded"),
+    );
+  if (!note) throw new Error("buyer not told about the refund");
+
+  const clicks = calls.length;
   await adminHandler.handleAdminUpdate(cb(ADMIN, `adm:no:${target.id}:${BUYER}`));
-  const answers = calls.slice(before).filter((c) => c.method === "answerCallbackQuery");
+  const answers = calls.slice(clicks).filter((c) => c.method === "answerCallbackQuery");
   if (!answers.some((c) => includes(c.payload.text, "Already marked"))) throw new Error("no guard");
+  if ((await wallet.balance(BUYER)) !== beforeCents + priceCents) throw new Error("refunded twice");
 });
 
 // ── 18. control bot is private ─────────────────────────────────────────
