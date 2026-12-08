@@ -1,6 +1,6 @@
 {
   "name": "roth-digital-bot",
-  "version": "4.4.4",
+  "version": "4.5.0",
   "private": true,
   "type": "module",
   "description": "ROTH DIGITAL Telegram store bot + private control bot",
@@ -9,7 +9,7 @@
     "test": "node tests/bot.test.mjs",
     "bundle": "node deploy/build-bundle.mjs",
     "dev": "node index.mjs",
-    "check": "node --check index.mjs && node --check api/telegram.mjs && node --check lib/handler.mjs && node --check lib/admin-handler.mjs && node --check lib/orders.mjs && node --check lib/keyboards.mjs && node --check lib/texts.mjs && node --check lib/catalog-utils.mjs && node --check lib/pricing.mjs && node --check lib/store.mjs && node --check lib/telegram.mjs && node --check lib/config.mjs"
+    "check": "node --check index.mjs && node --check api/telegram.mjs && node --check lib/handler.mjs && node --check lib/admin-handler.mjs && node --check lib/orders.mjs && node --check lib/keyboards.mjs && node --check lib/texts.mjs && node --check lib/catalog-utils.mjs && node --check lib/pricing.mjs && node --check lib/wallet.mjs && node --check lib/deposits.mjs && node --check lib/store.mjs && node --check lib/telegram.mjs && node --check lib/config.mjs"
   },
   "engines": {
     "node": ">=20"

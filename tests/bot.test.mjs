@@ -31,6 +31,7 @@ globalThis.fetch = async (url, init) => {
 const { CATALOG } = await import(`${ROOT}/catalog.mjs`);
 const utils = await import(`${ROOT}/lib/catalog-utils.mjs`);
 const orders = await import(`${ROOT}/lib/orders.mjs`);
+const wallet = await import(`${ROOT}/lib/wallet.mjs`);
 const handler = await import(`${ROOT}/lib/handler.mjs`);
 const adminHandler = await import(`${ROOT}/lib/admin-handler.mjs`);
 const webhook = (await import(`${ROOT}/api/telegram.mjs`)).default;
@@ -67,6 +68,13 @@ const lastCall = (bot, method) =>
     .find((c) => (!bot || c.bot === bot) && (!method || c.method === method));
 const lastText = (bot = "store", method = "sendMessage") => lastCall(bot, method)?.payload?.text || "";
 const includes = (value, needle) => String(value).includes(needle);
+const addressSent = () =>
+  calls.some(
+    (c) =>
+      c.bot === "store" &&
+      c.payload?.chat_id === BUYER &&
+      includes(c.payload?.text || "", "0xDEADBEEF"),
+  );
 
 function fakeRes() {
   return {
@@ -94,22 +102,22 @@ check("catalog unchanged (439 products)", () => {
 });
 
 // ── 2. health probe ────────────────────────────────────────────────────
-check("health probe reports v4.2.0", async () => {
+check("health probe reports the current version", async () => {
   const res = fakeRes();
   await webhook({ method: "GET", headers: {} }, res);
   if (res.code !== 200 || res.body.version !== VERSION) throw new Error(JSON.stringify(res.body));
-  if (res.body.version !== "4.4.4") throw new Error("version not bumped");
+  if (res.body.version !== "4.5.0") throw new Error("version not bumped");
   if (!res.body.controlBotConfigured) throw new Error("control bot missing");
 });
 
 // ── 3. /start + menu ───────────────────────────────────────────────────
-check("/start shows menu with wishlist", async () => {
+check("/start shows menu with wallet and wishlist", async () => {
   await handler.handleUpdate(msg(BUYER, "/start"));
   const text = lastText();
   if (!includes(text, "Digital goods")) throw new Error(text.slice(0, 80));
   const kb = JSON.stringify(lastCall("store", "sendMessage")?.payload?.reply_markup || {});
   if (!includes(kb, '"wishlist"')) throw new Error("no wishlist button");
-  if (!includes(kb, '"cat:0"')) throw new Error("no categories");
+  if (!includes(kb, '"balance"')) throw new Error("no wallet button");
 });
 
 // ── 4. search prompt ───────────────────────────────────────────────────
@@ -156,13 +164,76 @@ check("wishlist removes an item", async () => {
   if (!includes(lastText(), "Nothing saved yet")) throw new Error(lastText());
 });
 
-// ── 9. order creation + admin alert ────────────────────────────────────
-let orderA = null;
-check("order created and mirrored to control bot", async () => {
+// ── 9. buy without balance: top-up screen, no address, no order ─────────
+check("buying without balance shows the wallet top-up option", async () => {
+  const before = (await orders.userOrders(BUYER, 5)).length;
   await handler.handleUpdate(cb(BUYER, "o:0:0:0"));
-  const list = await orders.userOrders(BUYER, 5);
-  orderA = list[0];
+  const text = lastText();
+  if (!includes(text, "Wallet balance needed")) throw new Error(text);
+  if (!includes(text, "Add at least")) throw new Error("no shortfall");
+  const kb = JSON.stringify(lastCall("store", "sendMessage")?.payload?.reply_markup || {});
+  if (!includes(kb, '"deposit"')) throw new Error("no deposit button");
+  if (addressSent()) throw new Error("deposit address leaked into checkout");
+  const after = (await orders.userOrders(BUYER, 5)).length;
+  if (after !== before) throw new Error("order created without payment");
+  if ((await wallet.balance(BUYER)) !== 0) throw new Error("balance moved");
+});
+
+// ── 10. /balance ───────────────────────────────────────────────────────
+check("/balance shows an empty wallet", async () => {
+  await handler.handleUpdate(msg(BUYER, "/balance"));
+  if (!includes(lastText(), "$0.00")) throw new Error(lastText());
+  if (!includes(lastText(), "Deposit")) throw new Error(lastText());
+});
+
+// ── 11. deposit → admin credit → wallet balance ────────────────────────
+check("deposit proof is credited by the control bot", async () => {
+  await handler.handleUpdate(cb(BUYER, "depamt:30"));
+  if (!includes(lastCall("store", "editMessageText")?.payload?.text || "", "Deposit $30")) {
+    throw new Error("amount screen missing");
+  }
+  await handler.handleUpdate(cb(BUYER, "depmeth:usdt:30"));
+  const details = lastCall("store", "editMessageText");
+  if (!includes(details?.payload?.text || "", "0xDEADBEEF")) {
+    throw new Error("deposit address missing on the deposit screen");
+  }
+  const detailKb = JSON.stringify(details?.payload?.reply_markup || {});
+  if (!includes(detailKb, "depay:30:usdt")) throw new Error(detailKb);
+
+  await handler.handleUpdate(cb(BUYER, "depay:30:usdt"));
+  if (!lastCall("store", "sendMessage")?.payload?.reply_markup?.force_reply) {
+    throw new Error("no proof prompt");
+  }
+
+  await handler.handleUpdate(msg(BUYER, `0x${"b".repeat(64)}`));
+  if (!includes(lastText(), "Deposit submitted")) throw new Error(lastText());
+
+  const alert = lastCall("admin", "sendMessage");
+  if (!includes(alert?.payload?.text || "", "Deposit DP-")) throw new Error(alert?.payload?.text);
+  const depKb = JSON.stringify(alert?.payload?.reply_markup || {});
+  const depId = depKb.match(/dep:ok:(DP-[A-Z0-9]+)/)?.[1];
+  if (!depId) throw new Error(depKb);
+
+  await adminHandler.handleAdminUpdate(cb(ADMIN, `dep:ok:${depId}`));
+  if ((await wallet.balance(BUYER)) !== 3000) throw new Error(`balance=${await wallet.balance(BUYER)}`);
+  const credit = [...calls]
+    .reverse()
+    .find((c) => c.bot === "store" && c.payload?.chat_id === BUYER && includes(c.payload?.text || "", "Wallet credited"));
+  if (!credit) throw new Error("buyer not told about the credit");
+});
+
+// ── 12. buy from wallet balance ────────────────────────────────────────
+let orderA = null;
+check("order is paid from the wallet and mirrored to the control bot", async () => {
+  await wallet.credit(BUYER, 20000);
+  await handler.handleUpdate(cb(BUYER, "o:0:0:0"));
+  orderA = (await orders.userOrders(BUYER, 5))[0];
   if (!orderA) throw new Error("no order stored");
+  if (orderA.status !== "paid" || orderA.payment !== "wallet") throw new Error(orderA.status);
+  const card = lastCall("store", "sendMessage");
+  if (!includes(card?.payload?.text || "", orderA.id)) throw new Error(card?.payload?.text);
+  if (includes(card?.payload?.text || "", "0xDEADBEEF")) throw new Error("address on order card");
+  if (!includes(card?.payload?.text || "", "wallet balance")) throw new Error(card?.payload?.text);
   const alert = lastCall("admin", "sendMessage");
   if (!alert || !includes(alert.payload.text, orderA.id)) throw new Error("no control-bot alert");
   if (!includes(JSON.stringify(alert.payload.reply_markup), `adm:ok:${orderA.id}`)) {
@@ -170,33 +241,7 @@ check("order created and mirrored to control bot", async () => {
   }
 });
 
-// ── 10. cancel button + /cancel ────────────────────────────────────────
-check("buyer can cancel an unpaid order", async () => {
-  const card = [...calls]
-    .reverse()
-    .find((c) => c.bot === "store" && includes(JSON.stringify(c.payload?.reply_markup || {}), orderA.id));
-  if (!includes(JSON.stringify(card?.payload?.reply_markup || {}), `cx:${orderA.id}`)) {
-    throw new Error("no cancel button");
-  }
-  await handler.handleUpdate(msg(BUYER, `/cancel ${orderA.id}`));
-  const fresh = await orders.get(orderA.id);
-  if (fresh.status !== "cancelled") throw new Error(`status=${fresh.status}`);
-  if (!includes(lastText(), "Cancelled")) throw new Error(lastText());
-  if (!includes(lastCall("admin")?.payload?.text || "", "cancelled")) throw new Error("admin not told");
-});
-
-// ── 11. cancel guards ──────────────────────────────────────────────────
-check("cancel guards: other buyer and paid orders", async () => {
-  await handler.handleUpdate(cb(BUYER, "o:0:0:0"));
-  const second = (await orders.userOrders(BUYER, 5))[0];
-  await handler.handleUpdate(msg(OTHER, `/cancel ${second.id}`));
-  if (!includes(lastText(), "was not found")) throw new Error(lastText());
-  await orders.patch(second.id, { status: "payment_reported" });
-  await handler.handleUpdate(msg(BUYER, `/cancel ${second.id}`));
-  if (!includes(lastText(), "can no longer be cancelled")) throw new Error(lastText());
-});
-
-// ── 12. tracking views ─────────────────────────────────────────────────
+// ── 13. tracking views ─────────────────────────────────────────────────
 check("/track and /orders show the order", async () => {
   await handler.handleUpdate(msg(BUYER, `/track ${orderA.id}`));
   if (!includes(lastText(), orderA.id)) throw new Error(lastText());
@@ -204,34 +249,40 @@ check("/track and /orders show the order", async () => {
   if (!includes(lastText(), orderA.id)) throw new Error(lastText());
 });
 
-// ── 13. payment report ─────────────────────────────────────────────────
-check("I've paid marks the order and alerts admin", async () => {
-  const newest = (await orders.userOrders(BUYER, 5)).find((o) => o.status === "payment_reported");
-  await handler.handleUpdate(
-    msg(BUYER, `0x${"a".repeat(64)}`, { reply_to_message: { text: newest.id } }),
-  );
-  const fresh = await orders.get(newest.id);
-  if (fresh.status !== "payment_reported" || !fresh.txHash) throw new Error(JSON.stringify(fresh));
-  if (!includes(lastCall("admin")?.payload?.text || "", "Payment reported")) {
-    throw new Error("no payment alert");
-  }
+// ── 14. paid orders cannot be cancelled ────────────────────────────────
+check("a wallet-paid order cannot be cancelled", async () => {
+  await handler.handleUpdate(msg(OTHER, `/cancel ${orderA.id}`));
+  if (!includes(lastText(), "was not found")) throw new Error(lastText());
+  await handler.handleUpdate(msg(BUYER, `/cancel ${orderA.id}`));
+  if (!includes(lastText(), "can no longer be cancelled")) throw new Error(lastText());
 });
 
-// ── 14. deliver from the control bot ───────────────────────────────────
-check("admin delivers and the buyer is notified", async () => {
-  const priced = (await orders.userOrders(BUYER, 5)).find((o) => o.status === "payment_reported");
-  await adminHandler.handleAdminUpdate(cb(ADMIN, `adm:ok:${priced.id}:${BUYER}`));
-  const fresh = await orders.get(priced.id);
-  if (fresh.status !== "delivered") throw new Error(fresh.status);
+// ── 15. deliver from the control bot ───────────────────────────────────
+check("admin delivers a wallet order and the buyer is notified", async () => {
+  await adminHandler.handleAdminUpdate(cb(ADMIN, `adm:ok:${orderA.id}:${BUYER}`));
+  if ((await orders.get(orderA.id)).status !== "delivered") throw new Error("not delivered");
   const note = [...calls].reverse().find((c) => c.bot === "store" && c.payload?.chat_id === BUYER);
   if (!note || !includes(note.payload.text, "delivered")) throw new Error("buyer not notified");
   const stats = await orders.stats(ADMIN);
   if (stats.delivered < 1) throw new Error("delivered stat not counted");
 });
 
-// ── 15. reject + duplicate guard ───────────────────────────────────────
-check("admin rejects, duplicate click is blocked", async () => {
+// ── 16. legacy order: I've paid still reports to admin ─────────────────
+check("I've paid on an unpaid order reports to the control bot", async () => {
   await handler.handleUpdate(cb(BUYER, "o:0:0:1"));
+  const target = (await orders.userOrders(BUYER, 5))[0];
+  await orders.patch(target.id, { status: "awaiting_payment", payment: "usdt" });
+  await handler.handleUpdate(cb(BUYER, `pay:${target.id}`));
+  const fresh = await orders.get(target.id);
+  if (fresh.status !== "payment_reported") throw new Error(fresh.status);
+  if (!includes(lastCall("admin")?.payload?.text || "", "Payment reported")) {
+    throw new Error("no payment alert");
+  }
+});
+
+// ── 17. reject + duplicate guard ───────────────────────────────────────
+check("admin rejects, duplicate click is blocked", async () => {
+  await handler.handleUpdate(cb(BUYER, "o:0:0:2"));
   const target = (await orders.userOrders(BUYER, 5))[0];
   await adminHandler.handleAdminUpdate(cb(ADMIN, `adm:no:${target.id}:${BUYER}`));
   if ((await orders.get(target.id)).status !== "rejected") throw new Error("not rejected");
@@ -241,15 +292,15 @@ check("admin rejects, duplicate click is blocked", async () => {
   if (!answers.some((c) => includes(c.payload.text, "Already marked"))) throw new Error("no guard");
 });
 
-// ── 16. control bot is private ─────────────────────────────────────────
+// ── 18. control bot is private ─────────────────────────────────────────
 check("control bot refuses strangers", async () => {
   await adminHandler.handleAdminUpdate(msg(555555, "/orders"));
   const text = lastText("admin");
   if (!includes(text, "Private bot")) throw new Error(text);
 });
 
-// ── 17. admin numbers ──────────────────────────────────────────────────
-check("/today, /top and /paid answer", async () => {
+// ── 19. admin numbers + deposits ───────────────────────────────────────
+check("/today, /top, /paid and /deposits answer", async () => {
   await adminHandler.handleAdminUpdate(msg(ADMIN, "/today"));
   if (!includes(lastText("admin"), "Today (UTC)")) throw new Error("today");
   await adminHandler.handleAdminUpdate(msg(ADMIN, "/top"));
@@ -259,9 +310,11 @@ check("/today, /top and /paid answer", async () => {
   if (!includes(paidText, "Payments reported") && !includes(paidText, "No payments waiting")) {
     throw new Error(paidText);
   }
+  await adminHandler.handleAdminUpdate(msg(ADMIN, "/deposits"));
+  if (!includes(lastText("admin"), "No deposits waiting")) throw new Error(lastText("admin"));
 });
 
-// ── 18. /reply through the store bot ───────────────────────────────────
+// ── 20. /reply through the store bot ───────────────────────────────────
 check("/reply DMs a buyer through the store bot", async () => {
   await adminHandler.handleAdminUpdate(msg(ADMIN, `/reply ${BUYER} hello <b>there</b>`));
   const dm = lastCall("store", "sendMessage");
@@ -271,7 +324,7 @@ check("/reply DMs a buyer through the store bot", async () => {
   if (!includes(lastText("admin"), "Usage")) throw new Error("no usage hint");
 });
 
-// ── 19. ban / unban ────────────────────────────────────────────────────
+// ── 21. ban / unban ────────────────────────────────────────────────────
 check("ban blocks a buyer, unban restores access", async () => {
   await adminHandler.handleAdminUpdate(msg(ADMIN, `/ban ${OTHER}`));
   await handler.handleUpdate(msg(OTHER, "/start"));
@@ -283,7 +336,40 @@ check("ban blocks a buyer, unban restores access", async () => {
   if (includes(lastText(), "Access blocked")) throw new Error("still banned");
 });
 
-// ── 20. webhook secrets + routing ──────────────────────────────────────
+// ── 22. /credit adds funds and notifies the buyer ──────────────────────
+check("/credit tops up a wallet", async () => {
+  const before = await wallet.balance(OTHER);
+  await adminHandler.handleAdminUpdate(msg(ADMIN, `/credit ${OTHER} 25`));
+  const after = await wallet.balance(OTHER);
+  if (after !== before + 2500) throw new Error(`balance=${after}`);
+  const note = [...calls]
+    .reverse()
+    .find(
+      (c) =>
+        c.bot === "store" &&
+        String(c.payload?.chat_id) === String(OTHER) &&
+        includes(c.payload?.text || "", "Wallet credited"),
+    );
+  if (!note) throw new Error("buyer not notified");
+  await adminHandler.handleAdminUpdate(msg(ADMIN, "/credit nope"));
+  if (!includes(lastText("admin"), "Usage")) throw new Error("no usage hint");
+});
+
+// ── 23. start-again broadcast ──────────────────────────────────────────
+check("/startall broadcasts the restart message", async () => {
+  const before = calls.length;
+  await adminHandler.handleAdminUpdate(msg(ADMIN, "/startall"));
+  const sent = calls
+    .slice(before)
+    .filter((c) => c.bot === "store" && c.method === "sendMessage" && includes(c.payload?.text || "", "start again"));
+  if (!sent.length) throw new Error("no broadcast sent");
+  if (!sent.some((c) => String(c.payload.chat_id) === String(BUYER))) throw new Error("buyer missed");
+  const kb = JSON.stringify(sent[0].payload.reply_markup || {});
+  if (!includes(kb, "Start again")) throw new Error(kb);
+  if (!includes(lastText("admin"), "broadcast sent")) throw new Error(lastText("admin"));
+});
+
+// ── 24. webhook secrets + routing ──────────────────────────────────────
 check("webhook rejects bad secrets and routes the control bot", async () => {
   const bad = fakeRes();
   await webhook(
@@ -310,7 +396,7 @@ check("webhook rejects bad secrets and routes the control bot", async () => {
   }
 });
 
-// ── 21. Telegram Premium: link or username delivery ─────────────────────
+// ── 25. Telegram Premium: link or username delivery ─────────────────────
 check("Telegram Premium offers link or username delivery", async () => {
   const [row] = utils.searchProducts("telegram premium", 1);
   if (!row) throw new Error("no Telegram Premium product");
@@ -318,6 +404,7 @@ check("Telegram Premium offers link or username delivery", async () => {
   if (item.info.text !== "11.00 USDT") throw new Error(item.info.text);
   if (!item.delivery.includes("username")) throw new Error("no delivery modes");
 
+  await wallet.credit(BUYER, 5000);
   await handler.handleUpdate(cb(BUYER, `p:${row.ci}:${row.bi}:${row.ref}`));
   const card = JSON.stringify(lastCall("store", "editMessageText")?.payload?.reply_markup || {});
   if (!includes(card, `o:${row.ci}:${row.bi}:${row.ref}:link`)) throw new Error(card);
