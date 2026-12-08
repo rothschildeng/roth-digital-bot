@@ -4,7 +4,7 @@
 import { brotliDecompressSync } from "node:zlib";
 import { createHash } from "node:crypto";
 
-const REF = process.env.BOT_BUNDLE_REF || "3d3da8b";
+const REF = process.env.BOT_BUNDLE_REF || "d00584e";
 const BUNDLE_URL = `https://raw.githubusercontent.com/rothschildeng/roth-digital-bot/${REF}/deploy/bundle.b64`;
 const SHA256 = "30811aa9e21ffd7e5996d2258c430535202d13174d0326952bb7f30badaed58f";
 
