@@ -1,4 +1,4 @@
-// 20 end-to-end checks over the real handlers with a mocked Telegram Bot API.
+// End-to-end checks over the real handlers with a mocked Telegram Bot API.
 // Run with: npm test
 import { createHash } from "node:crypto";
 
@@ -87,9 +87,9 @@ const checks = [];
 const check = (name, fn) => checks.push({ name, fn });
 
 // ── 1. catalog is untouched ────────────────────────────────────────────
-check("catalog unchanged (435 products)", () => {
+check("catalog unchanged (439 products)", () => {
   const stats = utils.catalogStats();
-  if (stats.products !== 435) throw new Error(`products=${stats.products}`);
+  if (stats.products !== 439) throw new Error(`products=${stats.products}`);
   if (stats.categories !== Object.keys(CATALOG).length) throw new Error("category mismatch");
 });
 
@@ -98,7 +98,7 @@ check("health probe reports v4.2.0", async () => {
   const res = fakeRes();
   await webhook({ method: "GET", headers: {} }, res);
   if (res.code !== 200 || res.body.version !== VERSION) throw new Error(JSON.stringify(res.body));
-  if (res.body.version !== "4.4.3") throw new Error("version not bumped");
+  if (res.body.version !== "4.4.4") throw new Error("version not bumped");
   if (!res.body.controlBotConfigured) throw new Error("control bot missing");
 });
 
@@ -310,15 +310,38 @@ check("webhook rejects bad secrets and routes the control bot", async () => {
   }
 });
 
+// ── 21. Telegram Premium: link or username delivery ─────────────────────
+check("Telegram Premium offers link or username delivery", async () => {
+  const [row] = utils.searchProducts("telegram premium", 1);
+  if (!row) throw new Error("no Telegram Premium product");
+  const item = utils.productAt(row.ci, row.bi, row.ref);
+  if (item.info.text !== "11.00 USDT") throw new Error(item.info.text);
+  if (!item.delivery.includes("username")) throw new Error("no delivery modes");
+
+  await handler.handleUpdate(cb(BUYER, `p:${row.ci}:${row.bi}:${row.ref}`));
+  const card = JSON.stringify(lastCall("store", "editMessageText")?.payload?.reply_markup || {});
+  if (!includes(card, `o:${row.ci}:${row.bi}:${row.ref}:link`)) throw new Error(card);
+  if (!includes(card, `o:${row.ci}:${row.bi}:${row.ref}:username`)) throw new Error(card);
+
+  await handler.handleUpdate(cb(BUYER, `o:${row.ci}:${row.bi}:${row.ref}:username`));
+  const prompt = lastCall("store", "sendMessage")?.payload || {};
+  if (!prompt.reply_markup?.force_reply) throw new Error("no username prompt");
+  if (!includes(prompt.text, "Telegram username")) throw new Error(prompt.text);
+
+  await handler.handleUpdate(msg(BUYER, "@buyerhandle"));
+  if (!includes(lastText(), "@buyerhandle")) throw new Error(lastText());
+  if (!includes(lastText("admin"), "@buyerhandle")) throw new Error("admin not told");
+});
+
 let failed = 0;
 for (const [index, item] of checks.entries()) {
   try {
     await item.fn();
-    console.log(`${String(index + 1).padStart(2, "0")}/20 PASS  ${item.name}`);
+    console.log(`${String(index + 1).padStart(2, "0")}/${checks.length} PASS  ${item.name}`);
   } catch (error) {
     failed += 1;
     console.log(
-      `${String(index + 1).padStart(2, "0")}/20 FAIL  ${item.name}\n        ${error?.message || error}`,
+      `${String(index + 1).padStart(2, "0")}/${checks.length} FAIL  ${item.name}\n        ${error?.message || error}`,
     );
   }
 }

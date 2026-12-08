@@ -424,6 +424,8 @@ export const CATALOG = {
         { label: "MAX 5x Upgrade — Full warranty", pay: "$56.44" },
         { label: "Pro Slot 1M — 7D warranty", pay: "$9.86" },
         { label: "MAX 20x — Full warranty", pay: "$101.32" },
+        { label: "Pro 1M — Account (login only)", pay: "$15" },
+        { label: "Pro 1M — Full account (with email)", pay: "$36" },
       ],
       "⚡ Grok (xAI)": [
         { label: "Super Grok 7–12 Days", pay: "$1.5" },
@@ -551,6 +553,10 @@ export const CATALOG = {
       ],
       "📡 Amazon Prime UK": [
         { label: "1 Slot · 1 Month — 30D warranty", pay: "$25" },
+      ],
+      "✈️ Telegram Premium": [
+        { label: "6 Months", pay: "$11", delivery: ["link", "username"] },
+        { label: "12 Months", pay: "$14", delivery: ["link", "username"] },
       ],
     },
   },
