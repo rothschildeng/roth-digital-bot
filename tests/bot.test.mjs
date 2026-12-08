@@ -106,7 +106,7 @@ check("health probe reports the current version", async () => {
   const res = fakeRes();
   await webhook({ method: "GET", headers: {} }, res);
   if (res.code !== 200 || res.body.version !== VERSION) throw new Error(JSON.stringify(res.body));
-  if (res.body.version !== "4.6.1") throw new Error("version not bumped");
+  if (res.body.version !== "4.6.2") throw new Error("version not bumped");
   if (!res.body.controlBotConfigured) throw new Error("control bot missing");
 });
 

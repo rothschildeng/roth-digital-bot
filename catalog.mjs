@@ -556,7 +556,7 @@ export const CATALOG = {
       ],
       "✈️ Telegram Premium": [
         { label: "6 Months", pay: "$11", delivery: ["link", "username"] },
-        { label: "12 Months", pay: "$14", delivery: ["link", "username"] },
+        { label: "12 Months", pay: "$17", delivery: ["link", "username"] },
       ],
     },
   },

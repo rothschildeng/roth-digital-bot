@@ -1,6 +1,6 @@
 {
   "name": "roth-digital-bot",
-  "version": "4.6.1",
+  "version": "4.6.2",
   "private": true,
   "type": "module",
   "description": "ROTH DIGITAL Telegram store bot + private control bot",
