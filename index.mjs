@@ -178,7 +178,7 @@ function depositMsg() {
   if (!USDT_ADDRESS) {
     return `<b>Deposit USDT</b>\n\nDeposit address is being updated.\nContact ${SUPPORT_HANDLE} to get the address.`;
   }
-  return `<b>Deposit USDT</b>\n\nNetwork: <b>${PAYMENT_NETWORK}</b> only\nAddress (tap to copy):\n<code>${USDT_ADDRESS}</code>\n\nSend only USDT on ${PAYMENT_NETWORK}. Coins or networks other than this cannot be recovered.\n\nAfter sending, message ${SUPPORT_HANDLE} with the transaction hash and your Telegram username to get the balance credited.`;
+  return `<b>Deposit USDT</b>\n\nNetwork: <b>${PAYMENT_NETWORK}</b> only\nAddress (tap to copy):\n<code>${USDT_ADDRESS}</code>\n\nSend only USDT on ${PAYMENT_NETWORK}. Coins or networks other than this cannot be recovered.\n\nAfter sending, message ${SUPPORT_HANDLE} with the transaction hash and your Telegram username. Admin will check the payment and confirm your order.`;
 }
 
 const CONTACT_MSG = `<b>Contact</b>\n\nTelegram: ${SUPPORT_HANDLE}\nProof channel: @ROTH_PROOF\nHours: 24/7\n\nAverage reply time: under 15 minutes.`;
